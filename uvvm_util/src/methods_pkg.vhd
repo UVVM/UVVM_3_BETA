@@ -267,6 +267,8 @@ package methods_pkg is
     attention   : t_attention := REGARD
   ) return natural;
 
+  -- Not supported with C_ENABLE_HIERARCHICAL_ALERTS: only the non-hierarchical counters are updated,
+  -- so the increment is not returned by get_alert_counter().
   procedure increment_alert_counter(
     alert_level : t_alert_level;
     attention   : t_attention := REGARD; -- regard, expect, ignore
@@ -3814,12 +3816,20 @@ package body methods_pkg is
     shared_default_log_destination.set(log_destination);
   end procedure;
 
-  -- Function for getting time unit
+  -- Returns the largest time unit that is not larger than the magnitude of value (e.g. us for 1500 ns or -1500 ns).
+  -- It is used as the unit when writing value as text, e.g. "1.5 us".
+  -- The value is compared against the units from hr down to ps for positive values, then the range around 0, then the
+  -- units from ps up to hr for negative values. abs(value) is not used, since it overflows for time'low.
   function get_time_unit(
     constant value : time
   ) return time is
+    -- ps and fs are written as fractions of ns, since a unit below the time resolution is an error in GHDL.
+    -- They are 0 when the time resolution is above them.
+    constant C_PS        : time := ns / 1000;
+    constant C_FS        : time := ns / 1000000;
     variable v_time_unit : time;
   begin
+    -- Positive values: value >= 1 unit
     if (value >= 1 hr) then
       v_time_unit := hr;
     elsif (value >= 1 min) then
@@ -3832,12 +3842,13 @@ package body methods_pkg is
       v_time_unit := us;
     elsif (value >= 1 ns) then
       v_time_unit := ns;
-    elsif (value >= 1 ps) then
-      v_time_unit := ps;
-    elsif (value > -1 ps) then
-      v_time_unit := fs;
-    elsif (value > -1 ns) then
-      v_time_unit := ps;
+    elsif (value >= C_PS) and (C_PS > 0 ns) then
+      v_time_unit := C_PS;
+    elsif (value > -C_PS) and (C_FS > 0 ns) then -- -1 ps < value < 1 ps
+      v_time_unit := C_FS;
+    -- Negative values: -1 next larger unit < value <= -1 unit, e.g. -1 us < value <= -1 ns gives ns
+    elsif (value > -1 ns) and (C_PS > 0 ns) then -- -1 ns < value <= -1 ps
+      v_time_unit := C_PS;
     elsif (value > -1 us) then
       v_time_unit := ns;
     elsif (value > -1 ms) then
@@ -4039,10 +4050,10 @@ package body methods_pkg is
     else
       if not C_ENABLE_HIERARCHICAL_ALERTS then
         increment_alert_counter(alert_level, EXPECT, number);
-        log(ID_UTIL_SETUP, "incremented expected " & to_upper(to_string(alert_level)) & "s by " & to_string(number) & "." & add_msg_delimiter(msg), scope);
       else
-        increment_expected_alerts(C_BASE_HIERARCHY_LEVEL, alert_level, number);
+        increment_expected_alerts(scope, alert_level, number);
       end if;
+      log(ID_UTIL_SETUP, "incremented expected " & to_upper(to_string(alert_level)) & "s by " & to_string(number) & "." & add_msg_delimiter(msg), scope);
     end if;
   end procedure;
 
@@ -4216,6 +4227,8 @@ package body methods_pkg is
   begin
     if alert_level = NO_ALERT then
       return 0;
+    elsif C_ENABLE_HIERARCHICAL_ALERTS then
+      return get_hierarchical_alert_top_level_counter(alert_level, attention);
     else
       return shared_alert_attention_counters.get(alert_level, attention);
     end if;
@@ -4234,6 +4247,12 @@ package body methods_pkg is
     alias mismatch_on_expected_simulation_warnings_or_worse is v_uvvm_status.mismatch_on_expected_simulation_warnings_or_worse;
     alias mismatch_on_expected_simulation_errors_or_worse is v_uvvm_status.mismatch_on_expected_simulation_errors_or_worse;
   begin
+    if C_ENABLE_HIERARCHICAL_ALERTS then
+      -- The alert hierarchy has the alert counters. It updates the simulation status from the counters of all its scopes.
+      increment_hierarchical_alert_top_level_counter(alert_level, attention, number);
+      return;
+    end if;
+
     shared_alert_attention_counters.increment(alert_level, attention, number);
 
     -- Update simulation status
@@ -10131,7 +10150,7 @@ package body methods_pkg is
   begin
     loop
       if not clock_ena then
-        if now /= 0 ps then
+        if now /= 0 ns then
           log(ID_CLOCK_GEN, "Stopping clock " & clock_name);
         end if;
         clock_signal <= '0';
@@ -10166,7 +10185,7 @@ package body methods_pkg is
     check_value(clock_high_time < clock_period, TB_ERROR, "clock_generator: parameter clock_high_time must be lower than parameter clock_period!", C_TB_SCOPE_DEFAULT, ID_NEVER);
     loop
       if not clock_ena then
-        if now /= 0 ps then
+        if now /= 0 ns then
           log(ID_CLOCK_GEN, "Stopping clock " & clock_name);
         end if;
         clock_signal <= '0';
@@ -10205,7 +10224,7 @@ package body methods_pkg is
 
     loop
       if not clock_ena then
-        if now /= 0 ps then
+        if now /= 0 ns then
           log(ID_CLOCK_GEN, "Stopping clock " & clock_name);
         end if;
         clock_signal <= '0';
@@ -10253,7 +10272,7 @@ package body methods_pkg is
 
     loop
       if not clock_ena then
-        if now /= 0 ps then
+        if now /= 0 ns then
           log(ID_CLOCK_GEN, "Stopping clock " & clock_name);
         end if;
         clock_signal <= '0';
@@ -10297,7 +10316,7 @@ package body methods_pkg is
 
     loop
       if not clock_ena then
-        if now /= 0 ps then
+        if now /= 0 ns then
           log(ID_CLOCK_GEN, "Stopping clock: " & clock_name);
         end if;
         clock_signal <= '0';
@@ -10348,7 +10367,7 @@ package body methods_pkg is
     clock_count <= v_clock_count;
     loop
       if not clock_ena then
-        if now /= 0 ps then
+        if now /= 0 ns then
           log(ID_CLOCK_GEN, "Stopping clock: " & clock_name);
         end if;
         clock_signal <= '0';

@@ -144,6 +144,10 @@ begin
 
           -- Loop through transfers
           for i in 0 to v_num_transfers - 1 loop
+            -- Enable the interpreter waiting log before sending the last command
+            if v_disabled_msg_id_int_wait and v_dut_if_field_pos_is_last and i = v_num_transfers - 1 then
+              enable_sbi_vvc_msg_id(ID_CMD_INTERPRETER_WAIT); -- v3
+            end if;
             sbi_write(SBI_VVCT, GC_PHY_VVC_INSTANCE_IDX, v_dut_address, v_data_slv(v_dut_data_width * (i + 1) - 1 downto v_dut_data_width * i),
                       "HVVC: Write data via SBI.", GC_SCOPE, v_hvvc_msg_id_panel); -- v3
 
@@ -171,6 +175,10 @@ begin
 
             await_completion(SBI_VVCT, GC_PHY_VVC_INSTANCE_IDX, v_cmd_idx, GC_MAX_NUM_WORDS * GC_PHY_MAX_ACCESS_TIME, "HVVC: Wait for read to finish.", GC_SCOPE);
 
+            -- Enable the interpreter waiting log before sending the last command
+            if v_disabled_msg_id_int_wait and v_dut_if_field_pos_is_last and i = v_num_transfers - 1 then
+              enable_sbi_vvc_msg_id(ID_CMD_INTERPRETER_WAIT); -- v3
+            end if;
             fetch_result(SBI_VVCT, GC_PHY_VVC_INSTANCE_IDX, v_cmd_idx, v_sbi_received_data, "HVVC: Fetching received data.", TB_ERROR, GC_SCOPE, v_hvvc_msg_id_panel); -- v3
 
             v_data_slv(v_dut_data_width * (i + 1) - 1 downto v_dut_data_width * i) := v_sbi_received_data(v_dut_data_width - 1 downto 0);
@@ -181,11 +189,6 @@ begin
           bridge_to_hvvc.data_words(0 to hvvc_to_bridge.num_data_words - 1) <= convert_slv_to_slv_array(v_data_slv(hvvc_to_bridge.num_data_words * C_DATA_WORDS_WIDTH - 1 downto 0), C_DATA_WORDS_WIDTH);
 
       end case;
-
-      -- Enable the interpreter waiting log after receiving its last command
-      if v_disabled_msg_id_int_wait and v_dut_if_field_pos_is_last then
-        enable_sbi_vvc_msg_id(ID_CMD_INTERPRETER_WAIT); -- v3
-      end if;
 
       gen_pulse(bridge_to_hvvc.trigger, 0 ns, "Pulsing bridge_to_hvvc trigger", GC_SCOPE, ID_NEVER);
     end loop;

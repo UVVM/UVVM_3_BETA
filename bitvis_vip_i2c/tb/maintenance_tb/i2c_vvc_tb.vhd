@@ -70,7 +70,7 @@ architecture behav of i2c_vvc_tb is
   constant C_I2C_BFM_CONFIG_DEFAULT : t_i2c_bfm_config := (
     enable_10_bits_addressing       => false,
     master_sda_to_scl               => 400 ns,
-    master_scl_to_sda               => 505 ns,
+    master_scl_to_sda               => 500 ns,
     master_stop_condition_hold_time => 505 ns,
     max_wait_scl_change             => 10 ms,
     max_wait_scl_change_severity    => failure,
@@ -91,7 +91,7 @@ architecture behav of i2c_vvc_tb is
   constant C_I2C_BFM_CONFIG_10_BIT_ADDRESSING : t_i2c_bfm_config := (
     enable_10_bits_addressing       => true,
     master_sda_to_scl               => 400 ns, -- used for checking
-    master_scl_to_sda               => 505 ns, -- used for checking
+    master_scl_to_sda               => 500 ns, -- used for checking
     master_stop_condition_hold_time => 505 ns,
     max_wait_scl_change             => 10 ms,
     max_wait_scl_change_severity    => failure,
@@ -1449,6 +1449,44 @@ begin
       -- Wait for both sides of the VVC-to-VVC transaction to finish.
       await_completion(I2C_VVCT, 0, 50 ms);
       await_completion(I2C_VVCT, 1, 50 ms);
+
+    ------------------------------------------------------------------------------------------------------------------------------
+    -- Verifies that the slave checks master_sda_to_scl (tHD;STA) and master_scl_to_sda (tSU;STO) as minimum times:
+    -- a master that holds the start/stop condition longer than the slave's config is accepted, a shorter one is not.
+    ------------------------------------------------------------------------------------------------------------------------------
+    elsif GC_TESTCASE = "slave_start_stop_timing" then
+      log(ID_LOG_HDR, "Test slave start/stop condition timing checks", C_SCOPE);
+      update_unwanted_transaction_checking(4, false); -- Unwanted transaction errors in other VVCs using common i2c_vvc_if_1 interface
+      update_unwanted_transaction_checking(5, false); -- Unwanted transaction errors in other VVCs using common i2c_vvc_if_1 interface
+
+      log(ID_SEQUENCER, "Master start hold and stop setup times longer than the slave's minimum: no alerts", C_SCOPE);
+      v_vvc_config                              := shared_i2c_vvc_config.get(0);
+      v_vvc_config.bfm_config.master_sda_to_scl := 800 ns;
+      v_vvc_config.bfm_config.master_scl_to_sda := 900 ns;
+      shared_i2c_vvc_config.set(v_vvc_config, 0);
+      i2c_slave_check(I2C_VVCT, 1, x"A5", "Slave check, master timing longer than minimum");
+      i2c_master_transmit(I2C_VVCT, 0, C_I2C_BFM_CONFIG_DEFAULT.slave_mode_address, x"A5", "Master TX, timing longer than minimum");
+      await_completion(I2C_VVCT, 0, 50 ms);
+      await_completion(I2C_VVCT, 1, 50 ms);
+      i2c_slave_transmit(I2C_VVCT, 1, x"5A", "Slave TX, master timing longer than minimum");
+      i2c_master_check(I2C_VVCT, 0, C_I2C_BFM_CONFIG_DEFAULT.slave_mode_address, x"5A", "Master check, timing longer than minimum");
+      await_completion(I2C_VVCT, 1, 50 ms);
+      await_completion(I2C_VVCT, 0, 50 ms);
+
+      log(ID_SEQUENCER, "Master start hold and stop setup times shorter than the slave's minimum: one alert each", C_SCOPE);
+      increment_expected_alerts_and_stop_limit(FAILURE, 4);
+      v_vvc_config                              := shared_i2c_vvc_config.get(0);
+      v_vvc_config.bfm_config.master_sda_to_scl := 200 ns;
+      v_vvc_config.bfm_config.master_scl_to_sda := 300 ns;
+      shared_i2c_vvc_config.set(v_vvc_config, 0);
+      i2c_slave_check(I2C_VVCT, 1, x"C3", "Slave check, master timing shorter than minimum");
+      i2c_master_transmit(I2C_VVCT, 0, C_I2C_BFM_CONFIG_DEFAULT.slave_mode_address, x"C3", "Master TX, timing shorter than minimum");
+      await_completion(I2C_VVCT, 0, 50 ms);
+      await_completion(I2C_VVCT, 1, 50 ms);
+      i2c_slave_transmit(I2C_VVCT, 1, x"3C", "Slave TX, master timing shorter than minimum");
+      i2c_master_check(I2C_VVCT, 0, C_I2C_BFM_CONFIG_DEFAULT.slave_mode_address, x"3C", "Master check, timing shorter than minimum");
+      await_completion(I2C_VVCT, 1, 50 ms);
+      await_completion(I2C_VVCT, 0, 50 ms);
 
     end if;
 

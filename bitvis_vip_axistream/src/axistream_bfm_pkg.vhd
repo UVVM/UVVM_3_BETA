@@ -322,12 +322,38 @@ package axistream_bfm_pkg is
     constant config         : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   );
 
+  -- Returns the number of words and their width, plus the total in bytes when a word holds more than one,
+  -- e.g. "5 words[32b] = 20 bytes". num_units defaults to num_words * (word_width / unit_width).
+  function words_to_string(
+    constant num_words  : natural;
+    constant word_width : natural;
+    constant unit_width : natural;
+    constant num_units  : integer := -1
+  ) return string;
+
 end package axistream_bfm_pkg;
 
 --========================================================================================================================
 --========================================================================================================================
 
 package body axistream_bfm_pkg is
+
+  -- Returns the number of words and their width, plus the total in bytes when a word holds more than one byte,
+  -- e.g. "5 words[32b] = 20 bytes". num_units defaults to num_words * (word_width / unit_width).
+  function words_to_string(
+    constant num_words  : natural;
+    constant word_width : natural;
+    constant unit_width : natural;
+    constant num_units  : integer := -1
+  ) return string is
+    variable v_num_units : natural;
+  begin
+    if unit_width = 0 or word_width <= unit_width then
+      return to_string(num_words) & " words[" & to_string(word_width) & "b]";
+    end if;
+    v_num_units := num_units when num_units >= 0 else num_words * (word_width / unit_width);
+    return to_string(num_words) & " words[" & to_string(word_width) & "b] = " & to_string(v_num_units) & " bytes";
+  end function;
 
   function init_axistream_if_signals(
     is_master  : boolean;               -- When true, this BFM drives data signals
@@ -399,7 +425,7 @@ package body axistream_bfm_pkg is
     constant config       : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   ) is
     constant C_DATA_ARRAY_BYTES_PER_WORD : natural := data_array(data_array'low)'length / 8;
-    constant C_PROC_CALL                 : string := "axistream_transmit(" & to_string(data_array'length) & " words[" & to_string(C_DATA_ARRAY_BYTES_PER_WORD * 8) & "b])";
+    constant C_PROC_CALL                 : string := "axistream_transmit(" & words_to_string(data_array'length, C_DATA_ARRAY_BYTES_PER_WORD * 8, 8) & ")";
     constant C_NUM_BYTES_PER_WORD        : natural := axistream_if.tdata'length / 8;
     constant C_NUM_USER_BITS_PER_WORD    : natural := axistream_if.tuser'length;
     constant C_NUM_STRB_BITS_PER_WORD    : natural := axistream_if.tstrb'length;
@@ -453,7 +479,7 @@ package body axistream_bfm_pkg is
     -- Wait according to config.bfm_sync setup
     wait_on_bfm_sync_start(clk, config.bfm_sync, config.setup_time, config.clock_period, v_time_of_falling_edge, v_time_of_rising_edge);
 
-    log(config.id_for_bfm_pkt_initiate, C_PROC_CALL & "=>" & add_msg_delimiter(msg), scope, msg_id_panel);
+    log(config.id_for_bfm_pkt_initiate, C_PROC_CALL & "=> Transmit packet." & add_msg_delimiter(msg), scope, msg_id_panel);
 
     -- Convert SLV with variable word-width to byte-width
     v_data_byte_array := convert_slv_array_to_byte_array(data_array, config.byte_endianness);
@@ -467,7 +493,7 @@ package body axistream_bfm_pkg is
       --     ", tstrb=" & to_string(strb_array(byte/C_NUM_BYTES_PER_WORD), HEX, KEEP_LEADING_0, INCL_RADIX) &
       --     ", tid="   & to_string(id_array(byte/C_NUM_BYTES_PER_WORD),   HEX, KEEP_LEADING_0, INCL_RADIX) &
       --     ", tdest=" & to_string(dest_array(byte/C_NUM_BYTES_PER_WORD), HEX, KEEP_LEADING_0, INCL_RADIX) &
-      ", byte# " & to_string(byte) & "." & add_msg_delimiter(msg), scope, msg_id_panel);
+      " (byte# " & to_string(byte) & ")." & add_msg_delimiter(msg), scope, msg_id_panel);
 
       -------------------------------------------------------------------
       -- Set tvalid low (once per transmission or multiple random times)
@@ -588,7 +614,7 @@ package body axistream_bfm_pkg is
 
     -- Done. Check if there was a timeout or it was successful
     if v_timeout then
-      alert(config.max_wait_cycles_severity, C_PROC_CALL & "=> Failed. Timeout while waiting for tready during " & to_string(config.max_wait_cycles) & " clock cycles." & add_msg_delimiter(msg), scope);
+      alert(config.max_wait_cycles_severity, C_PROC_CALL & "=> Failed. Timeout waiting for tready during " & to_string(config.max_wait_cycles) & " clock cycles." & add_msg_delimiter(msg), scope);
     else
       log(config.id_for_bfm_pkt_complete, C_PROC_CALL & "=> Tx DONE." & add_msg_delimiter(msg), scope, msg_id_panel);
     end if;
@@ -626,9 +652,9 @@ package body axistream_bfm_pkg is
     constant config       : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   ) is
     -- One entry per word. Max words possible is the number of words in data_array
-    constant C_STRB_ARRAY_DEFAULT : t_strb_array(0 to data_array'high) := (others => (others => '0'));
-    constant C_ID_ARRAY_DEFAULT   : t_id_array(0 to data_array'high)   := (others => (others => '0'));
-    constant C_DEST_ARRAY_DEFAULT : t_dest_array(0 to data_array'high) := (others => (others => '0'));
+    constant C_STRB_ARRAY_DEFAULT : t_slv_array(0 to data_array'high)(C_MAX_TSTRB_BITS - 1 downto 0) := (others => (others => '0'));
+    constant C_ID_ARRAY_DEFAULT   : t_slv_array(0 to data_array'high)(C_MAX_TID_BITS - 1 downto 0)   := (others => (others => '0'));
+    constant C_DEST_ARRAY_DEFAULT : t_slv_array(0 to data_array'high)(C_MAX_TDEST_BITS - 1 downto 0) := (others => (others => '0'));
   begin
     axistream_transmit(
       data_array   => data_array,
@@ -656,9 +682,9 @@ package body axistream_bfm_pkg is
     constant config       : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   ) is
     -- One entry per word. Max words possible is the number of words in data_array
-    constant C_STRB_ARRAY_DEFAULT : t_strb_array(0 to data_array'high) := (others => (others => '0'));
-    constant C_ID_ARRAY_DEFAULT   : t_id_array(0 to data_array'high)   := (others => (others => '0'));
-    constant C_DEST_ARRAY_DEFAULT : t_dest_array(0 to data_array'high) := (others => (others => '0'));
+    constant C_STRB_ARRAY_DEFAULT : t_slv_array(0 to data_array'high)(C_MAX_TSTRB_BITS - 1 downto 0) := (others => (others => '0'));
+    constant C_ID_ARRAY_DEFAULT   : t_slv_array(0 to data_array'high)(C_MAX_TID_BITS - 1 downto 0)   := (others => (others => '0'));
+    constant C_DEST_ARRAY_DEFAULT : t_slv_array(0 to data_array'high)(C_MAX_TDEST_BITS - 1 downto 0) := (others => (others => '0'));
   begin
     axistream_transmit(
       data_array   => data_array,
@@ -684,7 +710,7 @@ package body axistream_bfm_pkg is
     constant msg_id_panel : in t_msg_id_panel         := shared_msg_id_panel.get(VOID);
     constant config       : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   ) is
-    constant C_USER_ARRAY_DEFAULT : t_user_array(0 to data_array'high) := (others => (others => '0'));
+    constant C_USER_ARRAY_DEFAULT : t_slv_array(0 to data_array'high)(C_MAX_TUSER_BITS - 1 downto 0) := (others => (others => '0'));
   begin
     axistream_transmit(
       data_array   => data_array,
@@ -707,7 +733,7 @@ package body axistream_bfm_pkg is
     constant msg_id_panel : in t_msg_id_panel         := shared_msg_id_panel.get(VOID);
     constant config       : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   ) is
-    constant C_USER_ARRAY_DEFAULT : t_user_array(0 to data_array'high) := (others => (others => '0'));
+    constant C_USER_ARRAY_DEFAULT : t_slv_array(0 to data_array'high)(C_MAX_TUSER_BITS - 1 downto 0) := (others => (others => '0'));
   begin
     axistream_transmit(
       data_array   => data_array,
@@ -1037,10 +1063,10 @@ package body axistream_bfm_pkg is
 
     -- Check if there was a timeout or it was successful
     if v_timeout then
-      alert(config.max_wait_cycles_severity, v_proc_call.all & "=> Failed. Timeout while waiting for valid data during " & to_string(config.max_wait_cycles) & " clock cycles." & add_msg_delimiter(msg), scope);
+      alert(config.max_wait_cycles_severity, v_proc_call.all & "=> Failed. Timeout waiting for valid data during " & to_string(config.max_wait_cycles) & " clock cycles." & add_msg_delimiter(msg), scope);
     else
       if ext_proc_call = "" then
-        log(config.id_for_bfm_pkt_complete, v_proc_call.all & "=> Rx DONE (" & to_string(integer(ceil((real(v_byte_cnt) / real(C_DATA_ARRAY_BYTES_PER_WORD))))) & " words[" & to_string(C_DATA_ARRAY_BYTES_PER_WORD*8) & "b])." & add_msg_delimiter(msg), scope, msg_id_panel);
+        log(config.id_for_bfm_pkt_complete, v_proc_call.all & "=> Rx DONE (" & words_to_string(integer(ceil((real(v_byte_cnt) / real(C_DATA_ARRAY_BYTES_PER_WORD)))), C_DATA_ARRAY_BYTES_PER_WORD*8, 8, v_byte_cnt) & ")." & add_msg_delimiter(msg), scope, msg_id_panel);
       else
       -- Log will be handled by calling procedure (e.g. axistream_expect)
       end if;
@@ -1084,7 +1110,7 @@ package body axistream_bfm_pkg is
     constant config         : in t_axistream_bfm_config := C_AXISTREAM_BFM_CONFIG_DEFAULT
   ) is
     constant C_DATA_ARRAY_BYTES_PER_WORD : natural := exp_data_array(exp_data_array'low)'length / 8;
-    constant C_PROC_CALL                 : string := "axistream_expect(" & to_string(exp_data_array'length) & " words[" & to_string(C_DATA_ARRAY_BYTES_PER_WORD*8) & "b])";
+    constant C_PROC_CALL                 : string := "axistream_expect(" & words_to_string(exp_data_array'length, C_DATA_ARRAY_BYTES_PER_WORD*8, 8) & ")";
     constant C_NUM_BYTES_PER_WORD        : natural := axistream_if.tdata'length / 8;
     constant C_NUM_USER_BITS_PER_WORD    : natural := axistream_if.tuser'length;
     constant C_NUM_STRB_BITS_PER_WORD    : natural := axistream_if.tstrb'length;
@@ -1228,7 +1254,7 @@ package body axistream_bfm_pkg is
     if v_data_error_cnt /= 0 then
       -- Use binary representation when mismatch is due to weak signals
       v_alert_radix         := BIN when config.match_strictness = MATCH_EXACT and check_value(v_rx_data_array(v_first_errored_word), exp_data_array(v_first_errored_word), MATCH_STD, NO_ALERT, msg, scope, HEX_BIN_IF_INVALID, KEEP_LEADING_0, ID_NEVER) else HEX;
-      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_data_error_cnt) & " data bits. First mismatch in word# " & to_string(v_first_errored_word+1) & ". Was " & to_string(v_rx_data_array(v_first_errored_word), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) &
+      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_data_error_cnt) & " data bits. First mismatch in word# " & to_string(v_first_errored_word) & ". Was " & to_string(v_rx_data_array(v_first_errored_word), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) &
         ". Expected " & to_string(exp_data_array(v_first_errored_word), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & "." & add_msg_delimiter(msg)));
       if C_ERROR_REPORT_EXTENT = EXTENDED then -- Append full data array to alert line when error report extent is set to EXTENDED
         write(v_all_alerts_line, (LF & "Was:" & LF & to_string(v_rx_data_array, v_alert_radix, KEEP_LEADING_0) & LF & "Expected:" & LF & to_string(exp_data_array, v_alert_radix, KEEP_LEADING_0) & LF));
@@ -1238,7 +1264,7 @@ package body axistream_bfm_pkg is
     if v_user_error_cnt /= 0 then
       -- Use binary representation when mismatch is due to weak signals
       v_alert_radix         := BIN when config.match_strictness = MATCH_EXACT and check_value(v_rx_user_array(v_first_errored_word), exp_user_array(v_first_errored_word), MATCH_STD, NO_ALERT, msg, scope, HEX_BIN_IF_INVALID, KEEP_LEADING_0, ID_NEVER) else HEX;
-      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_user_error_cnt) & " tuser bits. First mismatch in word# " & to_string(v_first_errored_word+1) & ". Was " & to_string(v_rx_user_array(v_first_errored_word)(C_NUM_USER_BITS_PER_WORD - 1 downto 0),
+      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_user_error_cnt) & " tuser bits. First mismatch in word# " & to_string(v_first_errored_word) & ". Was " & to_string(v_rx_user_array(v_first_errored_word)(C_NUM_USER_BITS_PER_WORD - 1 downto 0),
         v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & ". Expected " & to_string(exp_user_array(v_first_errored_word)(C_NUM_USER_BITS_PER_WORD - 1 downto 0), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & "." & add_msg_delimiter(msg)));
       if C_ERROR_REPORT_EXTENT = EXTENDED then -- Append full tuser array to alert line when error report extent is set to EXTENDED
         write(v_all_alerts_line, (LF & "Was:" & LF & to_string(v_rx_user_slv_array, v_alert_radix, KEEP_LEADING_0) & LF & "Expected:" & LF & to_string(v_exp_user_slv_array, v_alert_radix, KEEP_LEADING_0) & LF));
@@ -1248,7 +1274,7 @@ package body axistream_bfm_pkg is
     if v_strb_error_cnt /= 0 then
       -- Use binary representation when mismatch is due to weak signals
       v_alert_radix         := BIN when config.match_strictness = MATCH_EXACT and check_value(v_rx_strb_array(v_first_errored_word), exp_strb_array(v_first_errored_word), MATCH_STD, NO_ALERT, msg, scope, HEX_BIN_IF_INVALID, KEEP_LEADING_0, ID_NEVER) else HEX;
-      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_strb_error_cnt) & " tstrb bits. First mismatch in word# " & to_string(v_first_errored_word+1) & ". Was " & to_string(v_rx_strb_slv_array(v_first_errored_word)(C_NUM_STRB_BITS_PER_WORD - 1 downto 0),
+      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_strb_error_cnt) & " tstrb bits. First mismatch in word# " & to_string(v_first_errored_word) & ". Was " & to_string(v_rx_strb_slv_array(v_first_errored_word)(C_NUM_STRB_BITS_PER_WORD - 1 downto 0),
         v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & ". Expected " & to_string(exp_strb_array(v_first_errored_word)(C_NUM_STRB_BITS_PER_WORD - 1 downto 0), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & "." & add_msg_delimiter(msg)));
       if C_ERROR_REPORT_EXTENT = EXTENDED then -- Append full tstrb array to alert line when error report extent is set to EXTENDED
         write(v_all_alerts_line, (LF & "Was:" & LF & to_string(v_rx_strb_slv_array, v_alert_radix, KEEP_LEADING_0) & LF & "Expected:" & LF & to_string(v_exp_strb_slv_array, v_alert_radix, KEEP_LEADING_0) & LF));
@@ -1258,7 +1284,7 @@ package body axistream_bfm_pkg is
     if v_id_error_cnt /= 0 then
       -- Use binary representation when mismatch is due to weak signals
       v_alert_radix         := BIN when config.match_strictness = MATCH_EXACT and check_value(v_rx_id_array(v_first_errored_word), exp_id_array(v_first_errored_word), MATCH_STD, NO_ALERT, msg, scope, HEX_BIN_IF_INVALID, KEEP_LEADING_0, ID_NEVER) else HEX;
-      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_id_error_cnt) & " tid bits. First mismatch in word# " & to_string(v_first_errored_word+1) & ". Was " & to_string(v_rx_id_array(v_first_errored_word)(C_NUM_ID_BITS_PER_WORD - 1 downto 0),
+      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_id_error_cnt) & " tid bits. First mismatch in word# " & to_string(v_first_errored_word) & ". Was " & to_string(v_rx_id_array(v_first_errored_word)(C_NUM_ID_BITS_PER_WORD - 1 downto 0),
         v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & ". Expected " & to_string(exp_id_array(v_first_errored_word)(C_NUM_ID_BITS_PER_WORD - 1 downto 0), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & "." & add_msg_delimiter(msg)));
       if C_ERROR_REPORT_EXTENT = EXTENDED then -- Append full tid array to alert line when error report extent is set to EXTENDED
         write(v_all_alerts_line, (LF & "Was:" & LF & to_string(v_rx_id_slv_array, v_alert_radix, KEEP_LEADING_0) & LF & "Expected:" & LF & to_string(v_exp_id_slv_array, v_alert_radix, KEEP_LEADING_0) & LF));
@@ -1268,7 +1294,7 @@ package body axistream_bfm_pkg is
     if v_dest_error_cnt /= 0 then
       -- Use binary representation when mismatch is due to weak signals
       v_alert_radix         := BIN when config.match_strictness = MATCH_EXACT and check_value(v_rx_dest_array(v_first_errored_word), exp_dest_array(v_first_errored_word), MATCH_STD, NO_ALERT, msg, scope, HEX_BIN_IF_INVALID, KEEP_LEADING_0, ID_NEVER) else HEX;
-      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_dest_error_cnt) & " tdest bits. First mismatch in word# " & to_string(v_first_errored_word+1) & ". Was " & to_string(v_rx_dest_array(v_first_errored_word)(C_NUM_DEST_BITS_PER_WORD - 1 downto 0),
+      write(v_all_alerts_line, (LF & C_PROC_CALL & "=> Failed in " & to_string(v_dest_error_cnt) & " tdest bits. First mismatch in word# " & to_string(v_first_errored_word) & ". Was " & to_string(v_rx_dest_array(v_first_errored_word)(C_NUM_DEST_BITS_PER_WORD - 1 downto 0),
         v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & ". Expected " & to_string(exp_dest_array(v_first_errored_word)(C_NUM_DEST_BITS_PER_WORD - 1 downto 0), v_alert_radix, KEEP_LEADING_0, INCL_RADIX) & "." & add_msg_delimiter(msg)));
       if C_ERROR_REPORT_EXTENT = EXTENDED then -- Append full tdest array to alert line when error report extent is set to EXTENDED
         write(v_all_alerts_line, (LF & "Was:" & LF & to_string(v_rx_dest_slv_array, v_alert_radix, KEEP_LEADING_0) & LF & "Expected:" & LF & to_string(v_exp_dest_slv_array, v_alert_radix, KEEP_LEADING_0) & LF));
@@ -1277,7 +1303,7 @@ package body axistream_bfm_pkg is
 
     -- No more than one alert per packet
     if (v_data_error_cnt = 0) and (v_user_error_cnt = 0) and (v_strb_error_cnt = 0) and (v_id_error_cnt = 0) and (v_dest_error_cnt = 0) then -- Log OK when no errors present
-      log(config.id_for_bfm_pkt_complete, C_PROC_CALL & "=> OK, received " & to_string(exp_data_array'length) & " words[" & to_string(C_DATA_ARRAY_BYTES_PER_WORD*8) & "b])." & add_msg_delimiter(msg), scope, msg_id_panel);
+      log(config.id_for_bfm_pkt_complete, C_PROC_CALL & "=> OK, received " & to_string(exp_data_array'length) & " words[" & to_string(C_DATA_ARRAY_BYTES_PER_WORD*8) & "b]." & add_msg_delimiter(msg), scope, msg_id_panel);
     else
       if C_ERROR_REPORT_EXTENT = EXTENDED then
         write(v_all_alerts_line, (LF & "Summary of errors in expected transaction. Failed in: " & LF & to_string(v_data_error_cnt) & " data bits." & LF & to_string(v_user_error_cnt) & " tuser bits." & LF & to_string(v_strb_error_cnt) & " tstrb bits." & LF &

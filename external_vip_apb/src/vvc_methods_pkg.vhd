@@ -340,7 +340,7 @@ package body vvc_methods_pkg is
   ) is
     constant C_PROC_NAME : string := get_procedure_name_from_instance_name(vvc_instance_idx'instance_name);
     constant C_PROC_CALL : string := C_PROC_NAME & "(" & to_string(VVCT, vvc_instance_idx) -- First part common for all
-                                     & ", " & to_string(addr, HEX, AS_IS, INCL_RADIX) & ")";
+                                     & ", A:" & to_string(addr, HEX, KEEP_LEADING_0, INCL_RADIX) & ")";
     variable v_msg_id_panel    : t_msg_id_panel                                            := shared_msg_id_panel.get(VOID);
     variable v_local_vvc_cmd   : t_vvc_cmd_record := shared_vvc_cmd.get(vvc_instance_idx);
     variable v_normalised_addr : unsigned(v_local_vvc_cmd.addr'length - 1 downto 0) := normalize_and_check(addr, v_local_vvc_cmd.addr, ALLOW_WIDER_NARROWER, "addr", "shared_vvc_cmd.addr", C_PROC_CALL & " called with too wide address. " & add_msg_delimiter(msg));
@@ -393,7 +393,7 @@ package body vvc_methods_pkg is
   ) is
     constant C_PROC_NAME : string := get_procedure_name_from_instance_name(vvc_instance_idx'instance_name);
     constant C_PROC_CALL : string := C_PROC_NAME & "(" & to_string(VVCT, vvc_instance_idx) -- First part common for all
-                                     & ", " & to_string(addr, HEX, AS_IS, INCL_RADIX) & ")";
+                                     & ", A:" & to_string(addr, HEX, KEEP_LEADING_0, INCL_RADIX) & ")";
     variable v_msg_id_panel    : t_msg_id_panel                                    := shared_msg_id_panel.get(VOID);
     variable v_local_vvc_cmd   : t_vvc_cmd_record := shared_vvc_cmd.get(vvc_instance_idx);
     variable v_normalised_addr : unsigned(v_local_vvc_cmd.addr'length - 1 downto 0) := normalize_and_check(addr, v_local_vvc_cmd.addr, ALLOW_WIDER_NARROWER, "addr", "shared_vvc_cmd.addr", C_PROC_CALL & " called with too wide address. " & add_msg_delimiter(msg));
@@ -469,7 +469,7 @@ package body vvc_methods_pkg is
   ) is
     constant C_PROC_NAME : string := get_procedure_name_from_instance_name(vvc_instance_idx'instance_name);
     constant C_PROC_CALL : string := C_PROC_NAME & "(" & to_string(VVCT, vvc_instance_idx) -- First part common for all
-                                     & ", " & to_string(addr, HEX, AS_IS, INCL_RADIX) & ")";
+                                     & ", A:" & to_string(addr, HEX, KEEP_LEADING_0, INCL_RADIX) & ")";
     variable v_msg_id_panel    : t_msg_id_panel                                            := shared_msg_id_panel.get(VOID);
     variable v_local_vvc_cmd   : t_vvc_cmd_record := shared_vvc_cmd.get(vvc_instance_idx);
     variable v_normalised_addr : unsigned(v_local_vvc_cmd.addr'length - 1 downto 0) := normalize_and_check(addr, v_local_vvc_cmd.addr, ALLOW_WIDER_NARROWER, "addr", "shared_vvc_cmd.addr", C_PROC_CALL & " called with too wide address. " & add_msg_delimiter(msg));
@@ -524,7 +524,7 @@ package body vvc_methods_pkg is
   ) is
     constant C_PROC_NAME : string := get_procedure_name_from_instance_name(vvc_instance_idx'instance_name);
     constant C_PROC_CALL : string := C_PROC_NAME & "(" & to_string(VVCT, vvc_instance_idx) -- First part common for all
-                                     & ", " & to_string(addr, HEX, AS_IS, INCL_RADIX) & ", " & to_string(data, HEX, AS_IS, INCL_RADIX) & ")";
+                                     & ", A:" & to_string(addr, HEX, KEEP_LEADING_0, INCL_RADIX) & ", " & to_string(data, HEX, KEEP_LEADING_0, INCL_RADIX) & ")";
     variable v_local_vvc_cmd   : t_vvc_cmd_record := shared_vvc_cmd.get(vvc_instance_idx);
     variable v_normalised_addr : unsigned(v_local_vvc_cmd.addr'length - 1 downto 0)         := normalize_and_check(addr, v_local_vvc_cmd.addr, ALLOW_WIDER_NARROWER, "addr", "shared_vvc_cmd.addr", C_PROC_CALL & " called with too wide address. " & add_msg_delimiter(msg));
     variable v_normalised_data : std_logic_vector(v_local_vvc_cmd.data'length - 1 downto 0) := normalize_and_check(data, v_local_vvc_cmd.data, ALLOW_WIDER_NARROWER, "data", "shared_vvc_cmd.data", C_PROC_CALL & " called with too wide data. " & add_msg_delimiter(msg));

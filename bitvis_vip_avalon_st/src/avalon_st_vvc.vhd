@@ -59,6 +59,7 @@ entity avalon_st_vvc is
     clk              : in    std_logic;
     avalon_st_vvc_if : inout t_avalon_st_if := init_avalon_st_if_signals(GC_VVC_IS_MASTER, GC_CHANNEL_WIDTH, GC_DATA_WIDTH, GC_DATA_ERROR_WIDTH, GC_EMPTY_WIDTH, GC_AVALON_ST_BFM_CONFIG)
   );
+  constant C_INSTANCE_IDX_OK : boolean := check_vvc_instance_idx(GC_INSTANCE_IDX, C_VVC_MAX_INSTANCE_NUM, C_VVC_NAME);
 end entity avalon_st_vvc;
 
 --================================================================================================================================
@@ -475,11 +476,11 @@ begin
     end loop;
 
     loop
-      -- Sample the ready signal right before the rising edge of the clock.
-      -- This is to ensure ready_delayed is updated before it is sampled in the BFM procedures.
-      wait_until_given_time_before_rising_edge(clk, std.env.resolution_limit, clock_period);
       v_vvc_config := get_vvc_config(VOID);
       if v_vvc_config.ready_latency > 0 then
+        -- Sample the ready signal right before the rising edge of the clock.
+        -- This is to ensure ready_delayed is updated before it is sampled in the BFM procedures.
+        wait_until_given_time_before_rising_edge(clk, std.env.resolution_limit, clock_period);
         ready_delayed_sr <= ready_delayed_sr(ready_delayed_sr'high - 1 downto 0) & avalon_st_vvc_if.ready;
       end if;
       wait until rising_edge(clk);

@@ -803,6 +803,12 @@ Setting up the configuration
 ----------------------------------------------------------------------------------------------------------------------------------
 The bit rate checker configuration may be changed directly from the sequencer via the shared variable VVC configuration.
 
+.. note::
+
+    Set min_period from the DUT clock period, e.g. 16 * C_CLK_PERIOD, not from the baud rate. min_period and the clock
+    period are each rounded to the simulator time resolution, so if they are calculated separately the bit periods can
+    end up slightly shorter than min_period. The checker only allows 1 ps of difference (1 ns at ns resolution).
+
 .. _vvc_framework_verbosity_ctrl:
 
 Scope of Verbosity Control

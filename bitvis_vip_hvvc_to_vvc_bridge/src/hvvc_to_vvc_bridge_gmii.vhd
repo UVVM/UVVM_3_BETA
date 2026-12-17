@@ -132,6 +132,10 @@ begin
 
           v_action_when_transfer_is_done := RELEASE_LINE_AFTER_TRANSFER when v_dut_if_field_pos_is_last else HOLD_LINE_AFTER_TRANSFER;
 
+          -- Enable the interpreter waiting log before sending the last command
+          if v_disabled_msg_id_int_wait and v_dut_if_field_pos_is_last then
+            enable_gmii_vvc_msg_id(TX, ID_CMD_INTERPRETER_WAIT); -- v3
+          end if;
           gmii_write(GMII_VVCT, GC_PHY_VVC_INSTANCE_IDX, TX, v_data_bytes(0 to v_num_data_bytes - 1), "HVVC: Write data via GMII.", v_action_when_transfer_is_done, GC_SCOPE, v_hvvc_msg_id_panel);
           -- Enable the executor waiting log after receiving its last command
           if v_disabled_msg_id_exe_wait and v_dut_if_field_pos_is_last then
@@ -153,17 +157,16 @@ begin
 
           await_completion(GMII_VVCT, GC_PHY_VVC_INSTANCE_IDX, RX, v_cmd_idx, (GC_MAX_NUM_WORDS + v_num_transfers) * GC_PHY_MAX_ACCESS_TIME, "HVVC: Wait for read to finish.", GC_SCOPE);
 
+          -- Enable the interpreter waiting log before sending the last command
+          if v_disabled_msg_id_int_wait and v_dut_if_field_pos_is_last then
+            enable_gmii_vvc_msg_id(RX, ID_CMD_INTERPRETER_WAIT); -- v3
+          end if;
           fetch_result(GMII_VVCT, GC_PHY_VVC_INSTANCE_IDX, RX, v_cmd_idx, v_gmii_received_data, "HVVC: Fetching received data.", TB_ERROR, GC_SCOPE, v_hvvc_msg_id_panel); -- v3
 
           -- Convert from t_byte_array back to t_slv_array
           bridge_to_hvvc.data_words(0 to hvvc_to_bridge.num_data_words - 1) <= convert_byte_array_to_slv_array(v_gmii_received_data.data_array(0 to v_num_data_bytes - 1), C_DATA_WORDS_WIDTH / 8, v_byte_endianness);
 
       end case;
-
-      -- Enable the interpreter waiting log after receiving its last command
-      if v_disabled_msg_id_int_wait and v_dut_if_field_pos_is_last then
-        enable_gmii_vvc_msg_id(v_channel, ID_CMD_INTERPRETER_WAIT); -- v3
-      end if;
 
       gen_pulse(bridge_to_hvvc.trigger, 0 ns, "Pulsing bridge_to_hvvc trigger", GC_SCOPE, ID_NEVER);
     end loop;

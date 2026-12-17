@@ -309,7 +309,7 @@ package body vvc_methods_pkg is
   ) is
     constant C_PROC_NAME : string := "avalon_st_transmit";
     constant C_PROC_CALL : string := C_PROC_NAME & "(" & to_string(VVCT, vvc_instance_idx) -- First part common for all
-                                     & ", " & to_string(data_array'length) & " words, ch:" & to_string(channel_value, DEC, KEEP_LEADING_0) & ")";
+                                     & ", " & words_to_string(data_array'length, data_array(data_array'low)'length, shared_vvc_config.get(vvc_instance_idx).bfm_config.symbol_width) & ", ch:" & to_string(channel_value, DEC, KEEP_LEADING_0) & ")";
     constant C_DATA_WORD_SIZE  : natural                                                                := data_array(data_array'low)'length;
     variable v_local_vvc_cmd   : t_vvc_cmd_record                                                       := shared_vvc_cmd.get(vvc_instance_idx);
     variable v_normalized_chan : std_logic_vector(C_VVC_CMD_CHAN_MAX_LENGTH - 1 downto 0)               := normalize_and_check(channel_value, v_local_vvc_cmd.channel_value, ALLOW_NARROWER, "channel", "shared_vvc_cmd.channel", C_PROC_CALL & ". " & msg);
@@ -445,7 +445,7 @@ package body vvc_methods_pkg is
   ) is
     constant C_PROC_NAME : string := "avalon_st_expect";
     constant C_PROC_CALL : string := C_PROC_NAME & "(" & to_string(VVCT, vvc_instance_idx) -- First part common for all
-                                     & ", " & to_string(data_exp'length) & " words, ch:" & to_string(channel_exp, DEC, KEEP_LEADING_0) & ")";
+                                     & ", " & words_to_string(data_exp'length, data_exp(data_exp'low)'length, shared_vvc_config.get(vvc_instance_idx).bfm_config.symbol_width) & ", ch:" & to_string(channel_exp, DEC, KEEP_LEADING_0) & ")";
     constant C_DATA_WORD_SIZE  : natural                                                              := data_exp(data_exp'low)'length;
     variable v_local_vvc_cmd   : t_vvc_cmd_record                                                     := shared_vvc_cmd.get(vvc_instance_idx);
     variable v_normalized_chan : std_logic_vector(C_VVC_CMD_CHAN_MAX_LENGTH - 1 downto 0)             := normalize_and_check(channel_exp, v_local_vvc_cmd.channel_value, ALLOW_NARROWER, "channel", "shared_vvc_cmd.channel", C_PROC_CALL & ". " & msg);

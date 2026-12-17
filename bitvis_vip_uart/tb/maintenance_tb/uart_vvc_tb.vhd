@@ -29,6 +29,7 @@ context bitvis_vip_sbi.vvc_context;
 
 library bitvis_vip_uart;
 context bitvis_vip_uart.vvc_context;
+use bitvis_vip_uart.vvc_sb_support_pkg.all;
 
 library bitvis_uart;
 use bitvis_uart.uart_pif_pkg.all;
@@ -294,6 +295,13 @@ begin
     await_completion(v_vvc_list, C_FRAME_TIMEOUT, KEEP_LIST);
     wait for 10 * C_BIT_PERIOD;         -- margin
 
+    -- Expected data of GC_DATA_WIDTH bits padded to the SB width with pad_uart_sb()
+    sbi_write(SBI_VVCT, 1, C_ADDR_TX_DATA, sbi_data(16#A5#), "TX_DATA");
+    uart_vvc_sb.add_expected(1, pad_uart_sb(uart_data(16#A5#)));
+    uart_receive(UART_VVCT, 1, RX, TO_SB, "Receive inside VVC's SB");
+    await_completion(v_vvc_list, C_FRAME_TIMEOUT, KEEP_LIST);
+    wait for 10 * C_BIT_PERIOD;         -- margin
+
     uart_vvc_sb.report_counters(ALL_INSTANCES);
 
     log(ID_LOG_HDR, "Test of advanced uart_expect()", C_SCOPE);
@@ -423,7 +431,8 @@ begin
     v_vvc_config.unwanted_transaction_checking_enabled := false; -- Unwanted transaction errors due to activity on RX after timeout
     shared_uart_vvc_config.set(v_vvc_config, 1, RX);
     await_completion(v_vvc_list, 1000 ns, KEEP_LIST);
-    wait for 10 * C_BIT_PERIOD;         -- margin
+    -- Drain time for the DUT TX frame (the RX command timed out before it); scales with GC_DATA_WIDTH.
+    wait for C_FRAME_TIMEOUT;
     v_vvc_config                                       := shared_uart_vvc_config.get(1, RX);
     v_vvc_config.unwanted_transaction_checking_enabled := C_UART_VVC_CONFIG_DEFAULT.unwanted_transaction_checking_enabled;
     shared_uart_vvc_config.set(v_vvc_config, 1, RX);
@@ -503,7 +512,9 @@ begin
       -- Drain the DUT RX FIFO first: the preceding "Check of sending command
       -- to both channels" block transmits 0xAA, 0xAB, 0xAC into the DUT
       -- without reading them back, so the first sbi_check below would
-      -- otherwise see leftover 0xAA.
+      -- otherwise see leftover 0xAA. The DUT stores a frame only after the
+      -- stop bit is sampled, after the TX BFM has completed.
+      wait for 200 ns;                  -- margin
       sbi_check(SBI_VVCT, 1, C_ADDR_RX_DATA, sbi_data(16#AA#), "RX_DATA drain leftover 0xAA", ERROR);
       sbi_check(SBI_VVCT, 1, C_ADDR_RX_DATA, sbi_data(16#AB#), "RX_DATA drain leftover 0xAB", ERROR);
       sbi_check(SBI_VVCT, 1, C_ADDR_RX_DATA, sbi_data(16#AC#), "RX_DATA drain leftover 0xAC", ERROR);

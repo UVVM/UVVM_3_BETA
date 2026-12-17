@@ -147,6 +147,7 @@ The latest release of UVVM has been tested with the following simulators:
 * ModelSim/Questa
 * NVC
 * Riviera-PRO
+* Vivado Simulator (Xsim)
 
 UVVM will work with all VHDL-2008 compatible simulators.
 
